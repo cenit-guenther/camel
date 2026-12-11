@@ -368,6 +368,12 @@ public class JmsConfiguration implements Cloneable {
                             + " Applies only when {@code transferExchange} is {@code true}."
                             + " This requires that the objects are serializable. Camel will exclude any non-serializable objects and log it at WARN level.")
     private boolean allowSerializedHeaders;
+    @UriParam(label = "advanced,security",
+              description = "Sets an ObjectInputFilter pattern (jdk.serialFilter syntax) applied to the class of the body"
+                            + " returned by javax.jms.ObjectMessage.getObject(). Defaults to the JVM-wide jdk.serialFilter if set,"
+                            + " otherwise to a conservative allow-list of java.**, javax.** and org.apache.camel.**"
+                            + " (DefaultExchangeHolder is rejected).")
+    private String deserializationFilter;
     @UriParam(label = "advanced",
               description = "If enabled and you are using Request Reply messaging (InOut) and an Exchange failed on the consumer side,"
                             + " then the caused Exception will be send back in response as a javax.jms.ObjectMessage."
@@ -1946,6 +1952,18 @@ public class JmsConfiguration implements Cloneable {
      */
     public void setTransferExchange(boolean transferExchange) {
         this.transferExchange = transferExchange;
+    }
+
+    public String getDeserializationFilter() {
+        return deserializationFilter;
+    }
+
+    /**
+     * Sets an {@link java.io.ObjectInputFilter} pattern (jdk.serialFilter syntax) applied to the class of the body
+     * returned by {@link javax.jms.ObjectMessage#getObject()}.
+     */
+    public void setDeserializationFilter(String deserializationFilter) {
+        this.deserializationFilter = deserializationFilter;
     }
 
     public boolean isAllowSerializedHeaders() {

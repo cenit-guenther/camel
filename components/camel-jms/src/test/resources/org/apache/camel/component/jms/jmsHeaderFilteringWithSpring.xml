@@ -42,14 +42,14 @@
                 class="org.apache.camel.component.jms.JmsHeaderFilterStrategy">
                 <property name="outFilter">
                     <set>
-                        <value>JMSXUserID</value>
-                        <value>JMSXAppID</value>
-                        <value>JMSXDeliveryCount</value>
-                        <value>JMSXProducerTXID</value>
-                        <value>JMSXConsumerTXID</value>
-                        <value>JMSXRcvTimestamp</value>
-                        <value>JMSXRecvTimestamp</value>
-                        <value>JMSXState</value>
+                        <value>jmsxuserid</value>
+                        <value>jmsxappid</value>
+                        <value>jmsxdeliverycount</value>
+                        <value>jmsxproducertxid</value>
+                        <value>jmsxconsumertxid</value>
+                        <value>jmsxrcvtimestamp</value>
+                        <value>jmsxrecvtimestamp</value>
+                        <value>jmsxstate</value>
                         <value>anotherheader</value>
                     </set>
                 </property>

@@ -19,6 +19,7 @@ package org.apache.camel.component.jms;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.ObjectInputFilter;
 import java.io.Reader;
 import java.io.Serializable;
 import java.math.BigDecimal;
@@ -77,17 +78,26 @@ import static org.apache.camel.component.jms.JmsMessageType.Text;
  * A Strategy used to convert between a Camel {@link Exchange} and {@link JmsMessage} to and from a JMS {@link Message}
  */
 public class JmsBinding {
+    /**
+     * Default pattern (jdk.serialFilter syntax) applied to the class returned by {@link ObjectMessage#getObject()}.
+     * DefaultExchangeHolder is rejected because it carries nested, unfiltered objects (CVE-2026-43866).
+     */
+    static final String DEFAULT_DESERIALIZATION_FILTER
+            = "!org.apache.camel.support.DefaultExchangeHolder;java.**;javax.**;org.apache.camel.**;!*";
+
     private static final Logger LOG = LoggerFactory.getLogger(JmsBinding.class);
     private final JmsEndpoint endpoint;
     private final HeaderFilterStrategy headerFilterStrategy;
     private final JmsKeyFormatStrategy jmsKeyFormatStrategy;
     private final MessageCreatedStrategy messageCreatedStrategy;
+    private final ObjectInputFilter deserializationFilter;
 
     public JmsBinding() {
         this.endpoint = null;
         this.headerFilterStrategy = new JmsHeaderFilterStrategy(false);
         this.jmsKeyFormatStrategy = new DefaultJmsKeyFormatStrategy();
         this.messageCreatedStrategy = null;
+        this.deserializationFilter = resolveDeserializationFilter(null);
     }
 
     public JmsBinding(JmsEndpoint endpoint) {
@@ -109,6 +119,71 @@ public class JmsBinding {
             this.messageCreatedStrategy = endpoint.getComponent().getConfiguration().getMessageCreatedStrategy();
         } else {
             this.messageCreatedStrategy = null;
+        }
+        String configured = endpoint.getConfiguration() != null
+                ? endpoint.getConfiguration().getDeserializationFilter() : null;
+        this.deserializationFilter = resolveDeserializationFilter(configured);
+    }
+
+    private static ObjectInputFilter resolveDeserializationFilter(String configuredPattern) {
+        if (configuredPattern != null && !configuredPattern.trim().isEmpty()) {
+            return ObjectInputFilter.Config.createFilter(configuredPattern);
+        }
+        ObjectInputFilter jvmFilter = ObjectInputFilter.Config.getSerialFilter();
+        if (jvmFilter != null) {
+            return jvmFilter;
+        }
+        return ObjectInputFilter.Config.createFilter(DEFAULT_DESERIALIZATION_FILTER);
+    }
+
+    /**
+     * Applies the deserialization filter to the class of an object returned by {@link ObjectMessage#getObject()}. This
+     * runs after the JMS provider deserialized the payload, so the provider's own filter and -Djdk.serialFilter should
+     * be configured as well.
+     */
+    protected void checkDeserializedClass(Object payload) {
+        if (payload == null) {
+            return;
+        }
+        Class<?> clazz = payload.getClass();
+        ObjectInputFilter.Status status = deserializationFilter.checkInput(new PostDeserializationFilterInfo(clazz));
+        if (status == ObjectInputFilter.Status.REJECTED) {
+            throw new SecurityException(
+                    "JMS ObjectMessage deserialization blocked for class: " + clazz.getName()
+                                        + ". Configure the 'deserializationFilter' endpoint option or -Djdk.serialFilter to allow it.");
+        }
+    }
+
+    private static final class PostDeserializationFilterInfo implements ObjectInputFilter.FilterInfo {
+        private final Class<?> clazz;
+
+        private PostDeserializationFilterInfo(Class<?> clazz) {
+            this.clazz = clazz;
+        }
+
+        @Override
+        public Class<?> serialClass() {
+            return clazz;
+        }
+
+        @Override
+        public long arrayLength() {
+            return -1;
+        }
+
+        @Override
+        public long depth() {
+            return 0;
+        }
+
+        @Override
+        public long references() {
+            return 0;
+        }
+
+        @Override
+        public long streamBytes() {
+            return 0;
         }
     }
 
@@ -141,6 +216,7 @@ public class JmsBinding {
                 LOG.trace("Extracting body as a ObjectMessage from JMS message: {}", message);
                 ObjectMessage objectMessage = (ObjectMessage) message;
                 Object payload = objectMessage.getObject();
+                checkDeserializedClass(payload);
                 if (payload instanceof DefaultExchangeHolder) {
                     DefaultExchangeHolder holder = (DefaultExchangeHolder) payload;
                     DefaultExchangeHolder.unmarshal(exchange, holder);
@@ -149,7 +225,7 @@ public class JmsBinding {
                     exchange.getIn().getHeaders().putAll(jmsHeaders);
                     return exchange.getIn().getBody();
                 } else {
-                    return objectMessage.getObject();
+                    return payload;
                 }
             } else if (message instanceof TextMessage) {
                 LOG.trace("Extracting body as a TextMessage from JMS message: {}", message);

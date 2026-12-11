@@ -20,12 +20,14 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.Date;
+import java.util.HashMap;
 
 import javax.jms.JMSException;
 
 import org.apache.activemq.artemis.jms.client.ActiveMQTextMessage;
 import org.apache.camel.Exchange;
 import org.apache.camel.impl.DefaultCamelContext;
+import org.apache.camel.support.DefaultExchangeHolder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -104,5 +108,29 @@ public class JmsBindingTest {
         when(mockJmsConfiguration.isFormatDateHeadersToIso8601()).thenReturn(true);
         Object value = jmsBindingUnderTest.getValidJMSHeaderValue("foo", Date.from(instant));
         assertEquals("2018-02-26T19:12:18Z", value);
+    }
+
+    @Test
+    public void testDefaultFilterAllowsStandardJavaType() {
+        assertDoesNotThrow(() -> jmsBindingUnderTest.checkDeserializedClass(new HashMap<>()));
+    }
+
+    @Test
+    public void testDefaultFilterRejectsClassOutsideAllowList() {
+        assertThrows(SecurityException.class,
+                () -> jmsBindingUnderTest.checkDeserializedClass(org.slf4j.LoggerFactory.getLogger("x")));
+    }
+
+    @Test
+    public void testDefaultFilterRejectsDefaultExchangeHolder() {
+        assertThrows(SecurityException.class,
+                () -> jmsBindingUnderTest.checkDeserializedClass(new DefaultExchangeHolder()));
+    }
+
+    @Test
+    public void testHeaderFilterIsCaseInsensitiveForCamelHeaders() {
+        JmsHeaderFilterStrategy strategy = new JmsHeaderFilterStrategy();
+        assertTrue(strategy.applyFilterToExternalHeaders("CAmelExecCommandExecutable", "x", null));
+        assertTrue(strategy.applyFilterToCamelHeaders("CamelExecCommandExecutable", "x", null));
     }
 }

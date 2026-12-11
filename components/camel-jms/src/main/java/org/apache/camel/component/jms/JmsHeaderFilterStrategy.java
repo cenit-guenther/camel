@@ -25,6 +25,9 @@ public class JmsHeaderFilterStrategy extends DefaultHeaderFilterStrategy {
     }
 
     public JmsHeaderFilterStrategy(boolean includeAllJMSXProperties) {
+        setLowerCase(true);
+        setOutFilterStartsWith(DefaultHeaderFilterStrategy.CAMEL_FILTER_STARTS_WITH);
+        setInFilterStartsWith(DefaultHeaderFilterStrategy.CAMEL_FILTER_STARTS_WITH);
         if (!includeAllJMSXProperties) {
             initialize();
         }
@@ -41,6 +44,10 @@ public class JmsHeaderFilterStrategy extends DefaultHeaderFilterStrategy {
         getOutFilter().add("JMSXRcvTimestamp");
         getOutFilter().add("JMSXRecvTimestamp");
         getOutFilter().add("JMSXState");
+        // setLowerCase(true) compares against lower case names, so keep lower case variants as well
+        for (String name : new java.util.ArrayList<>(getOutFilter())) {
+            getOutFilter().add(name.toLowerCase(java.util.Locale.ENGLISH));
+        }
     }
 
 }
